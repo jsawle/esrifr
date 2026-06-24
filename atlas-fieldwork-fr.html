@@ -1,0 +1,2075 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Atlas Travail de terrain — Démo connexion</title>
+
+  <!-- ArcGIS Maps SDK for JavaScript — alimente l'aperçu en direct avec le
+       fond de carte réel, donc ce que tu vois est exactement ce qu'Atlas affichera. -->
+  <link rel="stylesheet" href="https://js.arcgis.com/4.31/esri/themes/light/main.css">
+  <script src="https://js.arcgis.com/4.31/"></script>
+
+  <style>
+    /* ----------------------------------------------------------------
+       Palette de couleurs Esri — toutes les couleurs de marque sont ici.
+       Pour re-thématiser toute l'interface, change celles-ci ; rien
+       d'autre ne code une couleur en dur.
+       Rampe de bleus fournie : C7EAFF / 50A7DA / 007AC2 / 00619B
+       ---------------------------------------------------------------- */
+    :root {
+      --esri-blue-50:  #E6F1FB;   /* remplissage le plus clair / fond tuile sélectionnée */
+      --esri-blue-100: #C7EAFF;   /* clair fourni */
+      --esri-blue-300: #50A7DA;   /* moyen fourni */
+      --esri-blue-500: #007AC2;   /* primaire fourni — bleu signature Esri */
+      --esri-blue-700: #00619B;   /* foncé fourni */
+      --esri-blue-900: #042C53;   /* le plus foncé — texte sur fond bleu clair */
+
+      --brand-primary:      var(--esri-blue-500);
+      --brand-primary-dark: var(--esri-blue-700);
+      --brand-accent:       var(--esri-blue-300);
+      --brand-tint:         var(--esri-blue-50);
+      --brand-header-bg:    var(--esri-blue-700);  /* bleu Esri foncé */
+      --brand-on-dark:      var(--esri-blue-100);
+
+      --ink:        #1a1a1a;
+      --ink-muted:  #666;
+      --hairline:   #e2e2e2;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: #f5f6f7;
+      color: var(--ink);
+      line-height: 1.5;
+      height: 100vh;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .header {
+      background: var(--brand-header-bg);
+      border-bottom: 3px solid var(--esri-blue-300);
+      padding: 10px 24px;
+      flex: 0 0 auto;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+    }
+    .header-left { display: flex; align-items: baseline; gap: 14px; }
+    .header-right { display: flex; align-items: center; gap: 16px; }
+    .header-title { color: white; font-size: 20px; font-weight: 500; letter-spacing: 0.5px; }
+    .header-sub { color: var(--brand-on-dark); font-size: 12px; letter-spacing: 0.5px; }
+
+    /* Les actions principales sont dans l'en-tête pendant la configuration —
+       toujours visibles, sans concurrencer les outils pour la place du panneau. */
+    .header-actions { display: flex; align-items: center; gap: 10px; }
+    .hbtn-primary {
+      background: #fff; color: var(--esri-blue-700);
+      border: none; border-radius: 6px;
+      padding: 8px 20px; font-size: 14px; font-weight: 700;
+      cursor: pointer; transition: opacity 0.15s ease;
+    }
+    .hbtn-primary:hover { opacity: 0.85; }
+    .hbtn-ghost {
+      background: transparent; color: #fff;
+      border: 1px solid rgba(255, 255, 255, 0.65); border-radius: 6px;
+      padding: 7px 16px; font-size: 13px; font-weight: 600;
+      cursor: pointer; transition: background 0.15s ease;
+    }
+    .hbtn-ghost:hover { background: rgba(255, 255, 255, 0.12); }
+
+    .app-main { flex: 1 1 auto; min-height: 0; display: flex; }
+    .map-area { flex: 1 1 auto; min-width: 0; position: relative; background: #eef2f5; }
+    #mapPreview { position: absolute; inset: 0; }
+
+    /* Les panneaux d'étape flottent au-dessus de la carte — la carte reste
+       visible et interactive autour d'eux, donc on comprend tout de suite
+       ce que fait l'application. */
+    .overlay {
+      position: absolute; inset: 0; z-index: 10;
+      display: flex; align-items: center; justify-content: center;
+      padding: 24px; overflow-y: auto;
+      pointer-events: none;
+    }
+    .overlay-card { pointer-events: auto; width: 100%; max-width: 560px; }
+
+    .card {
+      background: rgba(255, 255, 255, 0.97);
+      border-radius: 8px;
+      padding: 28px;
+      box-shadow: 0 12px 40px rgba(0, 0, 0, 0.22);
+    }
+
+    h2 { font-size: 18px; margin-bottom: 8px; color: var(--ink); }
+    .subtitle { color: var(--ink-muted); font-size: 14px; margin-bottom: 24px; }
+
+    .dropzone {
+      border: 2px dashed #c4c4c4;
+      border-radius: 8px;
+      padding: 48px 24px;
+      text-align: center;
+      transition: all 0.2s ease;
+      cursor: pointer;
+      background: #fafafa;
+    }
+    .dropzone:hover, .dropzone.dragover {
+      border-color: var(--brand-primary);
+      background: var(--brand-tint);
+    }
+    .dropzone-icon { font-size: 40px; margin-bottom: 12px; opacity: 0.5; }
+    .dropzone-title { font-size: 16px; font-weight: 600; margin-bottom: 4px; }
+    .dropzone-hint { color: #888; font-size: 14px; margin-bottom: 16px; }
+    .format-pill {
+      display: inline-block;
+      background: #f0f0f0; color: #555;
+      padding: 2px 10px; border-radius: 12px;
+      font-size: 12px; margin: 0 4px;
+    }
+
+    .btn {
+      background: var(--brand-primary); color: #fff;
+      border: none; padding: 10px 24px;
+      border-radius: 6px; font-size: 14px;
+      font-weight: 600; cursor: pointer;
+      transition: background 0.15s ease;
+    }
+    .btn:hover { background: var(--brand-primary-dark); }
+    .btn:disabled { background: #ddd; color: #999; cursor: not-allowed; }
+    .btn-secondary { background: white; color: #444; border: 1px solid #c4c4c4; }
+    .btn-secondary:hover { background: #f5f5f5; }
+    .btn-large { padding: 14px 32px; font-size: 16px; }
+    .btn-row { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
+
+    .config-section { margin-bottom: 24px; }
+    .config-section h3 {
+      font-size: 14px; text-transform: uppercase; letter-spacing: 0.5px;
+      color: #888; margin-bottom: 12px;
+    }
+
+
+    /* ---- Panneau latéral des outils (étape configuration) ---- */
+    .configure-side {
+      flex: 0 0 400px; max-width: 400px;
+      border-left: 1px solid var(--hairline);
+      background: #fff;
+      display: flex; flex-direction: column;
+      min-height: 0;
+    }
+    .side-scroll { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: 14px 20px; }
+    .configure-side h2 { font-size: 15px; }
+    .configure-side .subtitle { margin-bottom: 10px; font-size: 12.5px; }
+    .configure-side .config-section { margin-bottom: 10px; }
+    .configure-side .config-section h3 { margin-bottom: 6px; }
+    .configure-side .style-options { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+    .configure-side .style-option { padding: 6px 3px; }
+    .configure-side .style-option-icon { font-size: 16px; margin-bottom: 2px; }
+    .configure-side .style-option-name { font-size: 10.5px; }
+    .configure-side .style-description { font-size: 11.5px; padding: 5px 9px; margin-bottom: 6px; }
+    /* empile le libellé au-dessus du select pour que le panneau de 400px respire */
+    .configure-side .config-row { display: block; padding: 5px 0; }
+    .configure-side .config-label { display: block; margin-bottom: 3px; font-size: 12.5px; }
+    .configure-side .config-select { width: 100%; padding: 7px 10px; }
+    .configure-side .config-summary { margin-top: 4px; font-size: 11.5px; padding: 8px 10px; }
+    .map-preview-note { font-size: 10.5px; color: var(--ink-muted); margin-top: 8px; }
+
+    /* ---- Contrôles de symbole ponctuel ---- */
+    .symbol-row { display: flex; align-items: center; gap: 10px; padding: 5px 0; }
+    .symbol-label { flex: 0 0 60px; font-size: 13px; color: #555; }
+    .shape-options { display: flex; gap: 6px; }
+    .shape-btn {
+      width: 34px; height: 30px; border: 2px solid #ddd; border-radius: 6px;
+      background: #fff; cursor: pointer; font-size: 15px; color: #444; line-height: 1;
+      transition: border-color 0.15s ease;
+    }
+    .shape-btn:hover { border-color: var(--brand-accent); }
+    .shape-btn.selected { border-color: var(--brand-primary); background: var(--brand-tint); }
+    .swatches { display: flex; gap: 6px; flex-wrap: wrap; }
+    .swatch-btn {
+      width: 24px; height: 24px; border-radius: 50%;
+      border: 2px solid rgba(0, 0, 0, 0.15); cursor: pointer; padding: 0;
+    }
+    .swatch-btn:hover { border-color: rgba(0, 0, 0, 0.45); }
+    .swatch-btn.selected { border-color: #1a1a1a; }
+    .ramp-options { display: flex; gap: 6px; flex-wrap: wrap; }
+    .ramp-btn {
+      width: 44px; height: 22px; border-radius: 4px;
+      border: 2px solid rgba(0, 0, 0, 0.15); cursor: pointer; padding: 0;
+    }
+    .ramp-btn:hover { border-color: rgba(0, 0, 0, 0.45); }
+    .ramp-btn.selected { border-color: #1a1a1a; }
+    #sizeSlider { flex: 1; accent-color: var(--brand-primary); }
+    #sizeValue { font-size: 12px; color: #888; flex: 0 0 44px; text-align: right; }
+
+    @media (max-width: 900px) {
+      .app-main { flex-direction: column; }
+      .map-area { flex: 0 0 45vh; }
+      .configure-side { flex: 1 1 auto; max-width: none; border-left: none; border-top: 1px solid var(--hairline); }
+    }
+
+    /* ---- Sélecteur de style de carte : une seule rangée de tuiles compactes ---- */
+    .style-options {
+      display: flex;
+      gap: 6px;
+      margin-bottom: 12px;
+    }
+    .style-option {
+      flex: 1 1 0;
+      min-width: 0;                 /* permet aux tuiles de rétrécir sur écran étroit */
+      border: 2px solid #ddd; border-radius: 6px;
+      padding: 10px 6px; cursor: pointer;
+      transition: all 0.15s ease;
+      background: white; text-align: center;
+    }
+    .style-option:hover { border-color: var(--brand-accent); }
+    .style-option.selected {
+      border-color: var(--brand-primary);
+      background: var(--brand-tint);
+    }
+    .style-option.disabled { opacity: 0.4; cursor: not-allowed; }
+    .style-option.disabled:hover { border-color: #ddd; }
+    .style-option-icon { font-size: 20px; margin-bottom: 4px; display: block; }
+    .style-option-name {
+      font-size: 11.5px; font-weight: 600; line-height: 1.25;
+      overflow: hidden; text-overflow: ellipsis;
+    }
+    /* description du style sélectionné uniquement, affichée sous la rangée */
+    .style-description {
+      font-size: 13px; color: var(--ink-muted);
+      background: var(--brand-tint);
+      border-left: 3px solid var(--brand-primary);
+      padding: 8px 12px; border-radius: 0 4px 4px 0;
+      margin-bottom: 16px;
+    }
+
+    .config-row {
+      display: flex; align-items: center; gap: 12px;
+      padding: 14px 0; border-bottom: 1px solid #eee;
+    }
+    .config-row:last-of-type { border-bottom: none; }
+    .config-label { flex: 0 0 180px; color: #555; font-size: 14px; }
+    .config-icon { margin-right: 8px; }
+    .config-select {
+      flex: 1; padding: 8px 12px;
+      border: 1px solid #c4c4c4; border-radius: 4px;
+      background: white; font-size: 14px; cursor: pointer;
+    }
+    .config-summary {
+      color: #555; font-size: 13px;
+      padding: 12px; background: #f5f6f7;
+      border-radius: 4px; margin-top: 16px;
+    }
+
+    .progress { display: flex; align-items: center; gap: 12px; padding: 16px 0; }
+    .spinner {
+      width: 20px; height: 20px;
+      border: 2px solid #eee; border-top-color: var(--brand-primary);
+      border-radius: 50%; animation: spin 0.8s linear infinite;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    .progress-text { color: #444; font-size: 14px; }
+    .progress-step-done { color: #888; font-size: 13px; padding: 2px 0 2px 32px; }
+    .progress-step-done::before { content: "✓ "; color: #2a8f37; }
+
+    .result-card {
+      background: linear-gradient(180deg, var(--esri-blue-500) 0%, var(--esri-blue-700) 100%);
+      color: #fff; padding: 32px;
+      border-radius: 8px; text-align: center;
+      box-shadow: 0 12px 40px rgba(0, 0, 0, 0.25);
+    }
+    .result-title { font-size: 22px; font-weight: 600; margin-bottom: 8px; }
+    .result-detail { font-size: 14px; margin-bottom: 24px; opacity: 0.9; }
+    .result-cta {
+      display: inline-block; background: #fff; color: var(--esri-blue-700);
+      padding: 14px 32px; border-radius: 6px;
+      font-size: 16px; font-weight: 600;
+      text-decoration: none; transition: opacity 0.15s ease;
+    }
+    .result-cta:hover { opacity: 0.85; }
+    .result-links { margin-top: 16px; display: flex; gap: 18px; justify-content: center; flex-wrap: wrap; }
+    .result-links a { color: #fff; font-size: 13px; text-decoration: underline; opacity: 0.9; }
+    .result-hint { font-size: 13px; margin-top: 16px; opacity: 0.9; }
+    .result-meta { margin-top: 12px; font-size: 12px; color: rgba(255,255,255,0.85); font-family: monospace; }
+
+    .error {
+      background: #fff4f4; border-left: 4px solid #d33;
+      padding: 16px; border-radius: 4px;
+      color: #a22; font-size: 14px;
+    }
+    .error strong { display: block; margin-bottom: 4px; }
+
+    /* Carte d'avertissement données — sur la famille bleue pour rester cohérent */
+    .notice-card {
+      background: var(--brand-tint);
+      border: 1px solid var(--esri-blue-100);
+      border-left: 4px solid var(--brand-primary);
+      border-radius: 8px;
+      padding: 20px 24px;
+      margin-bottom: 16px;
+    }
+    .notice-label {
+      font-size: 11px; text-transform: uppercase;
+      letter-spacing: 0.08em; color: var(--brand-primary-dark);
+      font-weight: 700; margin-bottom: 10px;
+    }
+    .notice-message { font-size: 15px; line-height: 1.6; margin-bottom: 8px; color: #333; }
+    .notice-reason { font-size: 13px; line-height: 1.5; color: var(--ink-muted); margin-bottom: 16px; }
+
+    /* ---- Fenêtre de connexion ---- */
+    .modal-overlay {
+      position: fixed; inset: 0;
+      background: rgba(4, 44, 83, 0.55);
+      display: flex; align-items: center; justify-content: center;
+      z-index: 100; padding: 24px;
+    }
+    .modal {
+      background: #fff; border-radius: 10px;
+      padding: 32px; width: 100%; max-width: 440px;
+      box-shadow: 0 12px 40px rgba(0,0,0,0.25);
+    }
+    .modal h2 { margin-bottom: 4px; }
+    .modal .subtitle { margin-bottom: 16px; }
+    .modal label { display: block; font-size: 13px; color: #555; margin: 12px 0 4px; }
+    .modal input[type="text"], .modal input[type="password"] {
+      width: 100%; padding: 10px 12px;
+      border: 1px solid #c4c4c4; border-radius: 6px; font-size: 14px;
+    }
+    .modal input:focus { outline: none; border-color: var(--brand-primary); }
+    .modal .remember { display: flex; align-items: center; gap: 8px; font-size: 13px; color: #555; margin-top: 12px; }
+    .session-note {
+      font-size: 13px; color: var(--brand-primary-dark);
+      background: var(--brand-tint); border-radius: 6px;
+      padding: 8px 12px; margin-bottom: 4px;
+    }
+    .modal-error {
+      background: #fff4f4; border-left: 3px solid #d33;
+      color: #a22; font-size: 13px;
+      padding: 8px 12px; border-radius: 0 4px 4px 0; margin-top: 12px;
+    }
+    .modal-finePrint { font-size: 11px; color: #999; margin-top: 16px; }
+
+
+    .hidden { display: none !important; }
+  </style>
+</head>
+<body>
+
+<div class="header">
+  <div class="header-left">
+    <div class="header-title">Atlas</div>
+    <div class="header-sub">import de données de terrain</div>
+  </div>
+  <div class="header-right">
+    <div class="header-actions hidden" id="headerActions">
+      <button id="restartBtn" class="hbtn-ghost">Recommencer</button>
+      <button id="publishBtn" class="hbtn-primary">Envoyer vers Atlas</button>
+    </div>
+  </div>
+</div>
+
+<div class="app-main">
+
+  <!-- La carte EST l'application : toujours en plein écran derrière tout le reste -->
+  <div class="map-area">
+    <div id="mapPreview"></div>
+
+    <!-- ÉTAPE 1 : Import — flotte au-dessus de la carte -->
+    <div id="stage-upload" class="overlay">
+      <div class="card overlay-card">
+        <h2>Importe tes données et vois-les dans Atlas</h2>
+        <p class="subtitle">Dépose un fichier CSV avec des colonnes de latitude et de longitude. On s'occupe du reste.</p>
+
+        <div id="dropZone" class="dropzone">
+          <div class="dropzone-icon">📍</div>
+          <div class="dropzone-title">Dépose ton tableur ici</div>
+          <div class="dropzone-hint">ou clique pour parcourir</div>
+          <div><span class="format-pill">CSV</span></div>
+          <input type="file" id="fileInput" accept=".csv" style="display: none;">
+        </div>
+
+        <div class="btn-row" style="margin-top: 20px;">
+          <button id="sampleBtn" class="btn btn-secondary">Essayer un exemple</button>
+          <span style="color: #888; font-size: 13px;">Pas de fichier ? Clique pour une démo d'inventaire d'arbres.</span>
+        </div>
+
+        <p style="color: #888; font-size: 12px; margin-top: 16px; padding-top: 12px; border-top: 1px solid #eee;">
+          Jusqu'à 1000 lignes par carte. Les cartes sont enregistrées en privé dans ton propre compte ArcGIS Online — tu te connecteras au moment d'envoyer vers Atlas.
+        </p>
+
+        <p style="color: #888; font-size: 12px; margin-top: 12px;">
+          Astuce : ton CSV doit avoir des colonnes nommées <strong>latitude</strong> et <strong>longitude</strong> (ou lat/lon), avec des coordonnées en degrés décimaux (par ex. <code>48.8566</code>, pas <code>48°51'24"N</code> ni <code>48,8566</code>).
+        </p>
+      </div>
+    </div>
+
+    <!-- ÉTAPE 1B : Avertissement données -->
+    <div id="stage-notice" class="overlay hidden">
+      <div class="card overlay-card">
+        <div class="notice-card" id="noticeCard"></div>
+        <div class="btn-row" id="noticeButtons"></div>
+      </div>
+    </div>
+
+    <!-- ÉTAPE 2A : Fichier trop volumineux -->
+    <div id="stage-toolarge" class="overlay hidden">
+      <div class="card overlay-card">
+        <h2>Ce fichier est un peu volumineux</h2>
+        <p class="subtitle" id="toolargeSubtitle"></p>
+        <div class="btn-row" style="margin-top: 20px;">
+          <button id="truncateBtn" class="btn btn-large">Cartographier les 1000 premières lignes</button>
+          <button id="toolargeRestartBtn" class="btn btn-secondary">Essayer un autre fichier</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- ÉTAPE 3 : Enregistrement -->
+    <div id="stage-publishing" class="overlay hidden">
+      <div class="card overlay-card">
+        <h2>Enregistrement de ta carte…</h2>
+        <p class="subtitle">Cela prend généralement environ 5 secondes.</p>
+        <div id="progressList"></div>
+      </div>
+    </div>
+
+    <!-- ÉTAPE 4 : Résultat -->
+    <div id="stage-result" class="overlay hidden">
+      <div class="overlay-card" style="max-width: 480px;">
+        <div class="result-card">
+          <div class="result-title">Enregistrée dans ton compte ArcGIS 🎉</div>
+          <div class="result-detail" id="resultDetail"></div>
+          <a id="resultCta" class="result-cta" target="_blank" rel="noopener">Ouvrir dans Atlas</a>
+          <div class="result-links">
+            <a id="resultItemLink" target="_blank" rel="noopener">Voir l'élément dans ArcGIS Online</a>
+            <a id="resultViewerLink" target="_blank" rel="noopener">Ouvrir dans Map Viewer</a>
+          </div>
+          <div class="result-hint">Dans Atlas, connecte-toi avec le même compte — ta carte est dans <strong>Mes cartes</strong>.</div>
+          <div class="result-meta" id="resultMeta"></div>
+        </div>
+        <div class="btn-row" style="margin-top: 16px; justify-content: center;">
+          <button id="anotherBtn" class="btn btn-secondary">Cartographier un autre fichier</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Erreur -->
+    <div id="errorBox" class="overlay hidden">
+      <div class="card overlay-card">
+        <div class="error">
+          <strong>Un problème est survenu</strong>
+          <span id="errorText"></span>
+        </div>
+        <div class="btn-row" style="margin-top: 16px;">
+          <button id="errorRestartBtn" class="btn btn-secondary">Réessayer</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ÉTAPE 2 : Panneau latéral des outils (apparaît une fois les données chargées) -->
+  <aside id="stage-configure" class="configure-side hidden">
+    <div class="side-scroll">
+      <h2>Parfait. Voici comment on va la cartographier.</h2>
+      <p class="subtitle" id="configureSubtitle"></p>
+
+      <div class="config-section">
+        <h3>Style de carte</h3>
+        <div class="style-options" id="styleOptions"></div>
+        <div class="style-description" id="styleDescription"></div>
+      </div>
+
+      <div class="config-section" id="fieldsSection">
+        <h3>Champs</h3>
+        <div id="fieldsContainer"></div>
+      </div>
+
+      <div class="config-section" id="symbolSection">
+        <h3>Points</h3>
+        <div class="symbol-row" id="shapeRow">
+          <span class="symbol-label">Forme</span>
+          <div class="shape-options" id="shapeOptions"></div>
+        </div>
+        <div class="symbol-row" id="colorRow">
+          <span class="symbol-label">Couleur</span>
+          <div class="swatches" id="colorSwatches"></div>
+        </div>
+        <div class="symbol-row" id="rampRow">
+          <span class="symbol-label">Dégradé</span>
+          <div class="ramp-options" id="rampOptions"></div>
+        </div>
+        <div class="symbol-row">
+          <span class="symbol-label">Taille</span>
+          <input type="range" id="sizeSlider" min="6" max="28" step="1" value="12">
+          <span id="sizeValue">12 px</span>
+        </div>
+      </div>
+
+      <div class="config-summary" id="configSummary"></div>
+      <div class="map-preview-note" id="mapPreviewNote"></div>
+    </div>
+  </aside>
+
+</div>
+
+<!-- Fenêtre de connexion -->
+<div id="signinModal" class="modal-overlay hidden">
+  <div class="modal">
+    <h2>Envoyer vers Atlas</h2>
+    <p class="subtitle">Connecte-toi avec ton compte ArcGIS Online — la même identité qu'utilise la connexion d'Atlas. La carte est enregistrée en privé dans ton propre contenu.</p>
+    <div id="signinSessionNote" class="session-note hidden"></div>
+    <label for="signinUser">Nom d'utilisateur ArcGIS Online</label>
+    <input type="text" id="signinUser" autocomplete="username">
+    <label for="signinPass">Mot de passe</label>
+    <input type="password" id="signinPass" autocomplete="current-password">
+    <div class="remember">
+      <input type="checkbox" id="signinRemember">
+      <label for="signinRemember" style="margin: 0;">Mémoriser ma session pour cet onglet</label>
+    </div>
+    <label for="signinMapName">Nom de la carte</label>
+    <input type="text" id="signinMapName">
+    <div id="signinError" class="modal-error hidden"></div>
+    <div class="btn-row" style="margin-top: 20px; justify-content: flex-end;">
+      <button id="signinCancel" class="btn btn-secondary">Annuler</button>
+      <button id="signinSubmit" class="btn">Enregistrer dans mon compte</button>
+    </div>
+    <p class="modal-finePrint">Ton mot de passe est envoyé directement à arcgis.com pour créer un jeton temporaire et n'est jamais stocké par cette page. Une version de production utiliserait plutôt une connexion OAuth.</p>
+  </div>
+</div>
+
+
+
+<script>
+  // -----------------------------------------------------------------------
+  // Configuration
+  // -----------------------------------------------------------------------
+  // Portail ArcGIS Online — l'utilisateur se connecte avec sa propre identité
+  // ArcGIS, la même qu'utilise la connexion optionnelle d'Atlas. Il n'y a
+  // ni compte de service ni passerelle côté serveur dans cette version.
+  const PORTAL = "https://www.arcgis.com/sharing/rest";
+
+  // L'instance Atlas (non personnalisée) du collègue — la carte de résultat pointe ici.
+  const ATLAS_URL = "https://www.arcgis.com/apps/instant/atlas/index.html?appid=be3cc2fae7d546e581ca24b4490c6c0d";
+
+  // Atlas accepte des liens profonds par carte (le bouton de partage de son
+  // panneau « Ouvrir la carte » en produit), mais le nom du paramètre n'est
+  // pas documenté. « webmap » est une SUPPOSITION NON VÉRIFIÉE — ouvre une
+  // carte dans Atlas, clique sur son bouton de partage, et si l'URL copiée
+  // utilise une autre clé, change cette seule constante.
+  const ATLAS_WEBMAP_PARAM = "webmap";
+
+  // Le fond de carte « National Geographic Style » est lui-même un élément
+  // web map. On récupère la définition baseMap de cet élément à l'exécution
+  // et on la copie. Utiliser l'élément réel garantit que nos cartes publiées
+  // correspondent ET que la vignette de la galerie de fonds de carte se
+  // résout correctement (elle provient de cet élément).
+  const NATGEO_BASEMAP_ITEM_ID = "a82ff7ce1c3a493f9d82aa89f5a1ddcf";
+
+  // Solution de repli uniquement — utilisée si la récupération échoue. C'est
+  // l'ancienne approximation codée en dur ; elle s'affiche mais la vignette
+  // de la galerie est incorrecte.
+  const NATGEO_BASEMAP_FALLBACK = {
+    title: "National Geographic Style",
+    baseMapLayers: [
+      { id: "World_Hillshade", title: "World Hillshade", url: "https://services.arcgisonline.com/arcgis/rest/services/Elevation/World_Hillshade/MapServer", layerType: "ArcGISTiledMapServiceLayer", itemId: "1b243539f4514b6ba35e7d995890db1d", visibility: true, opacity: 1 },
+      { id: "NatGeoStyleBase", title: "National Geographic Style Base", url: "https://tiles.arcgis.com/tiles/P3ePLMYs2RVChkJx/arcgis/rest/services/NatGeoStyleBase/MapServer", layerType: "ArcGISTiledMapServiceLayer", itemId: "f9a070ff745b4d368b312eb647c53a4e", visibility: true, opacity: 1 },
+      { id: "NatGeoNoLabel", title: "National Geographic Style (no label)", styleUrl: "https://www.arcgis.com/sharing/rest/content/items/be90e1f3c0164cd0adc7920e1679c65f/resources/styles/root.json", itemId: "be90e1f3c0164cd0adc7920e1679c65f", layerType: "VectorTileLayer" }
+    ]
+  };
+
+  // Renseigné une fois, paresseusement, par getNatGeoBasemap().
+  let _natGeoBasemapCache = null;
+
+  // Récupère le bloc baseMap depuis l'élément web map du fond NatGeo.
+  // Mis en cache pour la session. Repli sur la version codée en dur en cas d'erreur.
+  async function getNatGeoBasemap() {
+    if (_natGeoBasemapCache) return _natGeoBasemapCache;
+    try {
+      const url = `https://www.arcgis.com/sharing/rest/content/items/${NATGEO_BASEMAP_ITEM_ID}/data?f=json`;
+      const r = await fetch(url);
+      if (!r.ok) throw new Error("HTTP " + r.status);
+      const data = await r.json();
+      if (data && data.baseMap && Array.isArray(data.baseMap.baseMapLayers) && data.baseMap.baseMapLayers.length) {
+        _natGeoBasemapCache = data.baseMap;
+        log("basemap: fond NatGeo chargé depuis l'élément " + NATGEO_BASEMAP_ITEM_ID, "ok");
+        return _natGeoBasemapCache;
+      }
+      throw new Error("les données de l'élément n'avaient pas de bloc baseMap exploitable");
+    } catch (e) {
+      log("basemap: impossible de récupérer l'élément de fond NatGeo (" + e.message + ") — repli utilisé", "err");
+      _natGeoBasemapCache = NATGEO_BASEMAP_FALLBACK;
+      return _natGeoBasemapCache;
+    }
+  }
+
+  // Palette catégorielle — utilisée par « Cartographier par type » (rendu par
+  // valeurs uniques). Les catégories ont besoin de teintes DISTINGUABLES, pas
+  // d'un dégradé d'une seule teinte, donc cette palette reste multi-teintes
+  // (famille de couleurs catégorielle d'Esri).
+  const PALETTE = [
+    [  0, 122, 194, 255],   // bleu Esri
+    [255, 170,  0, 255],    // ambre
+    [ 76, 175,  80, 255],   // vert
+    [216,  86,  48, 255],   // corail/rouge
+    [142,  68, 173, 255],   // violet
+    [  0, 168, 168, 255],   // sarcelle
+    [233, 113, 184, 255],   // rose
+    [121, 121, 121, 255]    // gris
+  ];
+
+  const NUMERIC_TYPES = new Set(["esriFieldTypeInteger", "esriFieldTypeDouble", "esriFieldTypeSmallInteger"]);
+  const STRING_TYPES = new Set(["esriFieldTypeString"]);
+  const COORD_NAMES = new Set(["latitude", "longitude", "lat", "lon", "lng", "x", "y"]);
+  const OID_NAMES = new Set(["ObjectId", "OBJECTID", "FID"]);
+
+  const ANALYZE_URL = "https://www.arcgis.com/sharing/rest/content/features/analyze";
+  const GENERATE_URL = "https://www.arcgis.com/sharing/rest/content/features/generate";
+
+  const NONE_VALUE = "__none__";
+  const MAX_ROWS = 1000;
+
+  // Définitions des styles de carte
+  const STYLES = [
+    { id: "simple", name: "Cartographier les lieux", icon: "📍", hint: "Juste des points sur une carte",
+      requires: {}, fields: ["label"] },
+    { id: "categorical", name: "Cartographier par type", icon: "🏷️", hint: "par ex. essences d'arbres, sentiment, données qualitatives, etc.",
+      requires: { minCategorical: 1 }, fields: ["color", "label"] },
+    { id: "graduated", name: "Cartographier par taille", icon: "📏", hint: "par ex. hauteur d'un arbre, comptage de trafic, bruit en dB, etc.",
+      requires: { minNumeric: 1 }, fields: ["size", "label"] },
+    { id: "numeric_color_size", name: "Cartographier par couleur et taille", icon: "💠", hint: "deux nombres ensemble — par ex. profondeur d'un séisme en couleur, magnitude en taille",
+      requires: { minNumeric: 2 }, fields: ["color", "size", "label"] },
+    { id: "categorical_size", name: "Cartographier par type et taille", icon: "🎨", hint: "par ex. hauteur d'arbre en taille, essence en couleur",
+      requires: { minCategorical: 1, minNumeric: 1 }, fields: ["color", "size", "label"] },
+    { id: "pie_chart", name: "Diagrammes circulaires", icon: "🥧", hint: "par ex. inventaires de déchets, espèces végétales dans un quadrat, comptages de trafic",
+      requires: { minNumeric: 3 }, fields: ["label"] },
+  ];
+
+  const FIELD_DEFS = {
+    color: { label: "Colorer les points par", icon: "🎨", source: "color" },   // catégoriel OU numérique
+    size:  { label: "Dimensionner les points par",  icon: "📏", source: "numeric" },
+    label: { label: "Étiqueter les points avec", icon: "🏷️", source: "label" },  // catégoriel OU numérique
+  };
+
+  const SAMPLE_CSV = `Espece,DHP_cm,Longitude,Latitude
+Chene vert,45,-117.1656,32.7114
+Eucalyptus,80,-117.1626,32.7093
+Jacaranda,30,-117.1601,32.7104
+Palmier,25,-117.1592,32.7114
+Chene vert,55,-117.1628,32.7114
+Eucalyptus,90,-117.1601,32.7083
+Jacaranda,35,-117.1610,32.7125
+Palmier,20,-117.1610,32.7094
+Chene vert,60,-117.1583,32.7083
+Eucalyptus,75,-117.1620,32.7104
+Magnolia,40,-117.1638,32.7104
+Palmier,28,-117.1583,32.7104
+Chene vert,50,-117.1638,32.7125
+Arbre corail,35,-117.1591,32.7125
+Eucalyptus,85,-117.1610,32.7114`;
+
+  // État
+  const state = {
+    csvBlob: null, displayName: null, fcLayer: null,
+    features: [], fields: [], numeric: [], categorical: [],
+    style: null, fieldChoices: { color: null, size: null, label: null },
+    symbolChoices: { shape: "esriSMSCircle", color: [0, 122, 194], size: 12, ramp: "blue" },
+    isSample: false,
+  };
+
+  // Gestion des étapes
+  const stages = {
+    upload:     document.getElementById("stage-upload"),
+    notice:     document.getElementById("stage-notice"),
+    configure:  document.getElementById("stage-configure"),
+    toolarge:   document.getElementById("stage-toolarge"),
+    publishing: document.getElementById("stage-publishing"),
+    result:     document.getElementById("stage-result"),
+    error:      document.getElementById("errorBox"),
+  };
+
+  function showStage(name) {
+    Object.entries(stages).forEach(([k, el]) => {
+      if (k === name) el.classList.remove("hidden");
+      else el.classList.add("hidden");
+    });
+    // Envoyer / Recommencer sont dans l'en-tête, affichés uniquement pendant la configuration
+    document.getElementById("headerActions").classList.toggle("hidden", name !== "configure");
+  }
+
+  // Journalisation — console uniquement (le panneau de diagnostic sur la page
+  // a été retiré pour la démo ; ouvre les outils de développement pour les voir)
+  function log(msg, cls = "") {
+    console.log("[fieldwork] " + msg);
+  }
+  function escapeHtml(s) {
+    return String(s == null ? "" : s)
+      .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+  }
+
+  // ----------------------------------------------------------------------
+  // Vérification locale
+  // ----------------------------------------------------------------------
+  // Découpe une ligne CSV en cellules, en respectant les champs entre
+  // guillemets (une virgule à l'intérieur de "..." n'est pas un séparateur).
+  // Suffisant pour le scan des cellules de coordonnées ; l'analyse réelle
+  // est toujours faite par AGOL.
+  function splitCsvLine(line) {
+    const cells = [];
+    let cur = "";
+    let inQuotes = false;
+    for (let i = 0; i < line.length; i++) {
+      const ch = line[i];
+      if (ch === '"') {
+        if (inQuotes && line[i + 1] === '"') { cur += '"'; i++; }
+        else inQuotes = !inQuotes;
+      } else if (ch === "," && !inQuotes) {
+        cells.push(cur);
+        cur = "";
+      } else {
+        cur += ch;
+      }
+    }
+    cells.push(cur);
+    return cells;
+  }
+
+  // Une cellule de coordonnée propre : signe moins optionnel, chiffres, point
+  // décimal unique optionnel. Tout le reste (virgule parasite, symbole degré,
+  // vide, texte, virgule décimale européenne) échoue.
+  const CLEAN_COORD = /^-?\d+(\.\d+)?$/;
+
+  async function localCheckCsvBlob(csvBlob) {
+    const text = await csvBlob.text();
+    if (!text || !text.trim()) return { clean: false, reason: "fichier vide" };
+
+    const lines = text.split(/\r?\n/).filter(l => l.trim().length > 0);
+    if (lines.length < 2) return { clean: false, reason: "moins de 2 lignes non vides" };
+
+    const headerLine = lines[0];
+    const commas = (headerLine.match(/,/g) || []).length;
+    const semis  = (headerLine.match(/;/g) || []).length;
+    const tabs   = (headerLine.match(/\t/g) || []).length;
+    if (semis > commas || tabs > commas) {
+      return { clean: false, reason: `le séparateur ressemble à ${semis > commas ? "un point-virgule" : "une tabulation"} — enregistre ton fichier en CSV séparé par des virgules` };
+    }
+
+    const headers = splitCsvLine(headerLine).map(h => h.trim().toLowerCase());
+    const latNames = ["lat", "latitude", "y", "y_coord", "ycoord"];
+    const lonNames = ["lon", "long", "longitude", "lng", "x", "x_coord", "xcoord"];
+    const latIdx = headers.findIndex(h => latNames.includes(h));
+    const lonIdx = headers.findIndex(h => lonNames.includes(h));
+    if (latIdx === -1 || lonIdx === -1) {
+      return { clean: false, reason: "aucune colonne de latitude/longitude reconnue — nomme tes colonnes latitude et longitude (ou lat/lon)" };
+    }
+
+    // Scan complet — vérifie les cellules de coordonnées de CHAQUE ligne de
+    // données, pas seulement un échantillon. Peu coûteux même pour 1000 lignes ;
+    // détecte les coordonnées mal formées enfouies dans le fichier.
+    let badRows = 0;
+    let firstBadLine = null;
+    for (let i = 1; i < lines.length; i++) {
+      const cols = splitCsvLine(lines[i]);
+      const latVal = (cols[latIdx] || "").trim();
+      const lonVal = (cols[lonIdx] || "").trim();
+      if (!CLEAN_COORD.test(latVal) || !CLEAN_COORD.test(lonVal)) {
+        badRows++;
+        if (firstBadLine === null) firstBadLine = i + 1; // numéro de ligne 1-indexé, en-tête inclus
+      }
+    }
+
+    if (badRows > 0) {
+      return {
+        clean: false,
+        reason: `${badRows} ligne${badRows === 1 ? "" : "s"} ont des cellules de coordonnées qui ne sont pas des décimaux simples (la première à la ligne ${firstBadLine}). Utilise des degrés décimaux avec un point (par ex. 48.8566), sans symbole de degré ni virgule décimale.`
+      };
+    }
+
+    return { clean: true, reason: `les ${lines.length - 1} lignes ont des coordonnées décimales propres` };
+  }
+
+  // Télécharge une chaîne sous forme de fichier (export du web map en JSON).
+  function downloadText(filename, text, mime) {
+    const blob = new Blob([text], { type: mime || "text/csv" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+  }
+
+  // ----------------------------------------------------------------------
+  // Point d'entrée
+  // ----------------------------------------------------------------------
+  async function handleIncomingFile(csvBlob, displayName) {
+    log("fichier reçu : " + displayName + " (" + csvBlob.size + " octets)");
+    state.csvBlob = csvBlob;
+    state.displayName = displayName;
+
+    const check = await localCheckCsvBlob(csvBlob);
+    log("vérification locale : " + (check.clean ? "PROPRE" : "à corriger") + " — " + check.reason,
+        check.clean ? "ok" : "");
+
+    if (check.clean) {
+      // Les fichiers propres bénéficient quand même de l'arrondi des
+      // coordonnées, donc la précision superflue est normalisée pour tous.
+      const rounded = await roundCoordinatesInCsv(csvBlob);
+      loadAndAnalyze(rounded, displayName);
+    } else {
+      showDataNotice(check.reason, csvBlob, displayName);
+    }
+  }
+
+  // ----------------------------------------------------------------------
+  // Avertissement données — remplace l'ancien flux d'agent.
+  // Le fichier ne passe pas la vérification locale : on explique pourquoi à
+  // l'enseignant·e et on propose d'essayer quand même ou de recommencer.
+  // ----------------------------------------------------------------------
+  function showDataNotice(reason, csvBlob, displayName) {
+    document.getElementById("noticeCard").innerHTML = `
+      <div class="notice-label">Vérification des données</div>
+      <div class="notice-message">Ton fichier a besoin de quelques ajustements avant d'être cartographié.</div>
+      <div class="notice-reason">${escapeHtml(reason)}</div>
+    `;
+    const btns = document.getElementById("noticeButtons");
+    btns.innerHTML = `
+      <button id="noticeTryBtn" class="btn">Essayer quand même</button>
+      <button id="noticeRestartBtn" class="btn btn-secondary">Recommencer</button>
+    `;
+    document.getElementById("noticeTryBtn").addEventListener("click", () => loadAndAnalyze(csvBlob, displayName));
+    document.getElementById("noticeRestartBtn").addEventListener("click", reset);
+    showStage("notice");
+  }
+
+  // Arrondit les colonnes latitude/longitude à 5 décimales (~1 m).
+  async function roundCoordinatesInCsv(csvBlob) {
+    const text = await csvBlob.text();
+    const lines = text.replace(/\r\n/g, "\n").split("\n");
+    if (lines.length < 2) return csvBlob;
+
+    const header = splitCsvLine(lines[0]).map(h => h.trim());
+    const latI = header.findIndex(h => ["latitude", "lat"].includes(h.toLowerCase()));
+    const lonI = header.findIndex(h => ["longitude", "lon", "long", "lng"].includes(h.toLowerCase()));
+    if (latI === -1 || lonI === -1) return csvBlob; // rien à arrondir
+
+    let changed = 0;
+    const out = [lines[0]];
+    for (let i = 1; i < lines.length; i++) {
+      if (lines[i].trim() === "") { out.push(lines[i]); continue; }
+      const cells = splitCsvLine(lines[i]);
+      const lat = parseFloat(cells[latI]);
+      const lon = parseFloat(cells[lonI]);
+      if (isFinite(lat)) {
+        const r = String(Math.round(lat * 1e5) / 1e5);
+        if (r !== String(cells[latI]).trim()) changed++;
+        cells[latI] = r;
+      }
+      if (isFinite(lon)) {
+        cells[lonI] = String(Math.round(lon * 1e5) / 1e5);
+      }
+      out.push(cells.map(c => {
+        const s = String(c == null ? "" : c);
+        return /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
+      }).join(","));
+    }
+    if (changed > 0) log("coordonnées arrondies sur " + changed + " ligne(s) à 5 décimales", "ok");
+    return new Blob([out.join("\n")], { type: "text/csv" });
+  }
+
+  // =====================================================================
+  // AGOL analyze/generate + construction du rendu
+  // =====================================================================
+
+  async function analyzeCSV(csvBlob) {
+    const fd = new FormData();
+    fd.append("f", "json");
+    fd.append("fileType", "csv");
+    fd.append("analyzeParameters", JSON.stringify({ enableGlobalGeocoding: false }));
+    fd.append("file", csvBlob, "upload.csv");
+    const r = await fetch(ANALYZE_URL, { method: "POST", body: fd });
+    if (!r.ok) throw new Error(`AGOL analyze HTTP ${r.status}`);
+    const data = await r.json();
+    if (data.error) throw new Error(`AGOL analyze : ${data.error.message || JSON.stringify(data.error)}`);
+    return data.publishParameters;
+  }
+
+  async function generateFeatures(csvBlob, publishParameters) {
+    const fd = new FormData();
+    fd.append("f", "json");
+    fd.append("fileType", "csv");
+    fd.append("publishParameters", JSON.stringify(publishParameters));
+    fd.append("file", csvBlob, "upload.csv");
+    const r = await fetch(GENERATE_URL, { method: "POST", body: fd });
+    if (!r.ok) throw new Error(`AGOL generate HTTP ${r.status}`);
+    const data = await r.json();
+    if (data.error) throw new Error(`AGOL generate : ${data.error.message || JSON.stringify(data.error)}`);
+    return data.featureCollection.layers[0];
+  }
+
+  function classifyColumns(fields, features) {
+    const numeric = [];
+    const categorical = [];
+    for (const f of fields) {
+      if (OID_NAMES.has(f.name)) continue;
+      if (COORD_NAMES.has(f.name.toLowerCase())) continue;
+      if (NUMERIC_TYPES.has(f.type)) {
+        numeric.push(f.name);
+      } else if (STRING_TYPES.has(f.type)) {
+        const unique = new Set();
+        for (const feat of features) {
+          const v = feat.attributes[f.name];
+          if (v !== null && v !== undefined && v !== "") unique.add(v);
+        }
+        if (unique.size >= 2 && unique.size <= 12) categorical.push(f.name);
+      }
+    }
+    return { numeric, categorical };
+  }
+
+  function isStyleAvailable(style, numeric, categorical) {
+    const req = style.requires;
+    if (req.minNumeric && numeric.length < req.minNumeric) return false;
+    if (req.minCategorical && categorical.length < req.minCategorical) return false;
+    return true;
+  }
+
+  // Sélection auto : préfère le défaut expressif le plus simple pour les
+  // données. Les diagrammes circulaires sont un choix délibéré pour les
+  // données de composition (inventaires de déchets, quadrats) — ils ne sont
+  // JAMAIS choisis automatiquement, seulement sélectionnés manuellement.
+  const AUTO_PICK_ORDER = ["categorical_size", "categorical", "graduated", "simple"];
+
+  function pickAutoStyle(numeric, categorical) {
+    for (const id of AUTO_PICK_ORDER) {
+      const style = STYLES.find(s => s.id === id);
+      if (style && isStyleAvailable(style, numeric, categorical)) return style;
+    }
+    return STYLES.find(s => s.id === "simple");
+  }
+
+  function pickAutoFields(style, numeric, categorical) {
+    const choices = { color: null, size: null, label: null };
+    if (style.id === "numeric_color_size") {
+      // Style à deux nombres : couleur du premier numérique, taille du second
+      choices.color = numeric[0] || null;
+      choices.size  = numeric[1] || numeric[0] || null;
+    } else {
+      if (style.fields.includes("color")) choices.color = categorical[0] || null;
+      if (style.fields.includes("size"))  choices.size  = numeric[0] || null;
+    }
+    // Étiquette : préfère une colonne de texte, mais se rabat sur une colonne
+    // numérique pour qu'un fichier uniquement numérique ait quand même une
+    // étiquette par défaut sensée.
+    if (style.fields.includes("label")) choices.label = categorical[0] || numeric[0] || null;
+    return choices;
+  }
+
+  // Alpha pour le remplissage des points : 204/255 ≈ 80 % opaque (20 % transparent).
+  const POINT_FILL_ALPHA = 204;
+
+  function buildSimpleSymbol(color, size) {
+    // Les valeurs par défaut viennent des contrôles Points de l'utilisateur
+    // (la forme toujours) ; les rendus qui assignent couleurs/tailles
+    // pilotées par les données les passent explicitement.
+    const sym = state.symbolChoices || { shape: "esriSMSCircle", color: [0, 122, 194], size: 12 };
+    const base = color || sym.color;
+    const fill = [base[0], base[1], base[2], POINT_FILL_ALPHA];
+    return {
+      type: "esriSMS", style: sym.shape,
+      color: fill,
+      size: size || sym.size,
+      // Contour gris foncé à 1px pour que les points se détachent du fond chargé.
+      // (esriSMS ArcGIS n'a pas de propriété d'ombre portée ; un contour foncé
+      // défini est le moyen pris en charge pour ajouter de la définition.)
+      outline: { color: [80, 80, 80, 255], width: 1 }
+    };
+  }
+
+  function buildSizeVariable(field, features) {
+    const values = features.map(f => f.attributes[field]).filter(v => v !== null && !isNaN(v));
+    if (!values.length) return null;
+    // Met à l'échelle le dégradé de taille autour de la taille de base choisie
+    // (par défaut 12 reproduit la plage originale 8–40).
+    const s = (state.symbolChoices && state.symbolChoices.size) || 12;
+    return {
+      type: "sizeInfo", field,
+      minSize: Math.max(4, Math.round(s * 0.7)),
+      maxSize: Math.round(s * 3.3),
+      minDataValue: Math.min(...values),
+      maxDataValue: Math.max(...values)
+    };
+  }
+
+  function buildPieChartRenderer(numericFields, features) {
+    const totals = features.map(f => {
+      let sum = 0;
+      for (const fld of numericFields) {
+        const v = f.attributes[fld];
+        if (typeof v === "number" && !isNaN(v)) sum += v;
+      }
+      f.attributes._pieTotal = sum;
+      return sum;
+    });
+    const minTotal = Math.min(...totals);
+    const maxTotal = Math.max(...totals);
+
+    const s = (state.symbolChoices && state.symbolChoices.size) || 12;
+    return {
+      type: "pieChart",
+      attributes: numericFields.slice(0, 8).map((fld, i) => ({
+        field: fld,
+        color: PALETTE[i % PALETTE.length],
+        label: fld.replace(/_/g, " ")
+      })),
+      size: s * 2,
+      holePercentage: 0.4,
+      outline: { color: [255, 255, 255, 255], width: 0.5, type: "esriSLS", style: "esriSLSSolid" },
+      visualVariables: [{
+        type: "sizeInfo",
+        field: "_pieTotal",
+        minSize: Math.round(14 * s / 12),
+        maxSize: Math.round(48 * s / 12),
+        minDataValue: minTotal,
+        maxDataValue: maxTotal
+      }]
+    };
+  }
+
+  // Dégradés de couleur pour données numériques continues (clair -> foncé, 5
+  // arrêts chacun). « blue » est le dégradé de bleus Esri original ; les
+  // autres sont des jeux séquentiels ColorBrewer 5 classes standard, plus un
+  // divergent bleu–rouge pour les données à lecture chaud/froid.
+  const COLOR_RAMPS = [
+    { id: "blue",    name: "Bleus",    colors: [[230,241,251],[199,234,255],[ 80,167,218],[  0,122,194],[  0, 97,155]] },
+    { id: "green",   name: "Verts",    colors: [[237,248,233],[186,228,179],[116,196,118],[ 49,163, 84],[  0,109, 44]] },
+    { id: "orange",  name: "Oranges",  colors: [[254,237,222],[253,190,133],[253,141, 60],[230, 85, 13],[166, 54,  3]] },
+    { id: "purple",  name: "Violets",  colors: [[242,240,247],[203,201,226],[158,154,200],[117,107,177],[ 84, 39,143]] },
+    { id: "red",     name: "Rouges",   colors: [[254,229,217],[252,174,145],[251,106, 74],[222, 45, 38],[165, 15, 21]] },
+    { id: "bluered", name: "Bleu–Rouge", colors: [[ 44,123,182],[171,217,233],[255,255,191],[253,174, 97],[215, 25, 28]] },
+  ];
+
+  function activeRampColors() {
+    const id = (state.symbolChoices && state.symbolChoices.ramp) || "blue";
+    const ramp = COLOR_RAMPS.find(r => r.id === id) || COLOR_RAMPS[0];
+    return ramp.colors;
+  }
+
+  // Colore une colonne numérique continue avec un dégradé CONTINU (variable
+  // visuelle colorInfo) — la même approche que « Totaux et quantités
+  // (couleur) » de Map Viewer. Les arrêts sont centrés sur le gros des
+  // données (moyenne ± 1 écart-type, bornées au min/max réel) pour que des
+  // données asymétriques montrent quand même un dégradé complet du clair au
+  // foncé. Les valeurs au-delà des arrêts se bornent aux couleurs d'extrémité.
+  function buildNumericColorRenderer(field, features) {
+    const values = features
+      .map(f => f.attributes[field])
+      .filter(v => v !== null && v !== undefined && v !== "" && !isNaN(v))
+      .map(Number);
+    if (values.length === 0) {
+      return { type: "simple", symbol: buildSimpleSymbol() };
+    }
+    const min = Math.min(...values);
+    const max = Math.max(...values);
+    const mean = values.reduce((a, b) => a + b, 0) / values.length;
+    const sd = Math.sqrt(values.reduce((a, v) => a + (v - mean) * (v - mean), 0) / values.length);
+
+    let lo = Math.max(min, mean - sd);
+    let hi = Math.min(max, mean + sd);
+    if (lo >= hi) { lo = min; hi = max; }     // dispersion minime/uniforme : plage complète
+    if (lo >= hi) { hi = lo + 1; }            // chaque valeur identique
+
+    const ramp = activeRampColors();
+    const n = ramp.length;
+    const round2 = (x) => Math.round(x * 100) / 100;
+    const stops = ramp.map((c, i) => ({
+      value: round2(lo + (hi - lo) * i / (n - 1)),
+      color: [c[0], c[1], c[2], POINT_FILL_ALPHA],
+      label: i === 0 ? "< " + round2(lo) : (i === n - 1 ? "> " + round2(hi) : "")
+    }));
+
+    return {
+      type: "simple",
+      symbol: buildSimpleSymbol(),   // forme/taille/contour conservés ; remplissage piloté par le dégradé
+      visualVariables: [{
+        type: "colorInfo",
+        field: field,
+        stops: stops
+      }]
+    };
+  }
+
+  function buildUniqueRenderer(field, features) {
+    const unique = new Set();
+    for (const f of features) {
+      const v = f.attributes[field];
+      if (v !== null && v !== undefined && v !== "") unique.add(v);
+    }
+    const values = Array.from(unique).sort();
+    return {
+      type: "uniqueValue",
+      field1: field,
+      defaultSymbol: buildSimpleSymbol([179, 179, 179, 200]),
+      defaultLabel: "Autre",
+      uniqueValueInfos: values.map((val, i) => ({
+        value: val,
+        label: String(val),
+        symbol: buildSimpleSymbol(PALETTE[i % PALETTE.length])
+      }))
+    };
+  }
+
+  function buildLabelingInfo(labelField) {
+    if (!labelField) return null;
+    return [{
+      labelExpression: `[${labelField}]`,
+      labelExpressionInfo: { expression: `$feature.${labelField}` },
+      labelPlacement: "esriServerPointLabelPlacementAboveCenter",
+      useCodedValues: true,
+      symbol: {
+        type: "esriTS",
+        color: [50, 50, 50, 255],
+        haloColor: [255, 255, 255, 255],
+        haloSize: 1.5,
+        font: { family: "Arial", size: 10, weight: "bold" }
+      },
+      minScale: 0, maxScale: 0
+    }];
+  }
+
+  function buildRenderer(style, choices, features, numeric) {
+    // Décide quel type de rendu de couleur la colonne de couleur choisie
+    // nécessite : une colonne numérique -> dégradé continu (colorInfo),
+    // une colonne catégorielle -> valeurs uniques (une couleur par catégorie).
+    const colorIsNumeric = choices.color && numeric.includes(choices.color);
+    const buildColorRenderer = (field) =>
+      colorIsNumeric
+        ? buildNumericColorRenderer(field, features)
+        : buildUniqueRenderer(field, features);
+
+    switch (style.id) {
+      case "pie_chart":
+        return buildPieChartRenderer(numeric, features);
+      case "numeric_color_size": {
+        // Deux numériques : dégradé de couleur continu sur l'un, dégradé de taille sur l'autre
+        const r = buildNumericColorRenderer(choices.color, features);
+        const sv = buildSizeVariable(choices.size, features);
+        if (sv) r.visualVariables = (r.visualVariables || []).concat([sv]);
+        return r;
+      }
+      case "categorical_size": {
+        const r = buildColorRenderer(choices.color);
+        const sv = buildSizeVariable(choices.size, features);
+        // concat, pas assignation — un choix de couleur numérique porte déjà
+        // une variable visuelle colorInfo qui doit survivre
+        if (sv) r.visualVariables = (r.visualVariables || []).concat([sv]);
+        return r;
+      }
+      case "categorical":
+        return buildColorRenderer(choices.color);
+      case "graduated": {
+        const r = { type: "simple", symbol: buildSimpleSymbol(), label: choices.size.replace(/_/g, " ") };
+        const sv = buildSizeVariable(choices.size, features);
+        if (sv) r.visualVariables = [sv];
+        return r;
+      }
+      case "simple":
+      default:
+        return { type: "simple", symbol: buildSimpleSymbol() };
+    }
+  }
+
+  function buildPopupTitle(style, choices) {
+    switch (style.id) {
+      case "pie_chart":         return "Répartition de la composition";
+      case "numeric_color_size":
+      case "categorical_size":  return `{${choices.color}} – {${choices.size}}`;
+      case "categorical":       return `{${choices.color}}`;
+      case "graduated":         return `{${choices.size}}`;
+      case "simple":
+      default:                  return "Point";
+    }
+  }
+
+  function buildOperationalLayer(fcLayer, fields, features, numeric, style, choices, baseTitle) {
+    const renderer = buildRenderer(style, choices, features, numeric);
+    const labelingInfo = buildLabelingInfo(choices.label);
+    const popupTitle = buildPopupTitle(style, choices);
+
+    const popupFieldInfos = fields
+      .filter(f => !OID_NAMES.has(f.name) && !COORD_NAMES.has(f.name.toLowerCase()) && f.name !== "_pieTotal")
+      .map(f => ({ fieldName: f.name, label: f.name.replace(/_/g, " "), visible: true }));
+    const popupInfo = { title: popupTitle, fieldInfos: popupFieldInfos };
+
+    const drawingInfo = { renderer };
+    if (labelingInfo) {
+      drawingInfo.labelingInfo = labelingInfo;
+      drawingInfo.showLabels = true;
+    }
+
+    const extraFields = (style.id === "pie_chart")
+      ? [{ name: "_pieTotal", type: "esriFieldTypeDouble", alias: "_pieTotal", nullable: true, editable: false }]
+      : [];
+
+    const layerDef = {
+      ...fcLayer.layerDefinition,
+      fields: [...(fcLayer.layerDefinition.fields || []), ...extraFields],
+      drawingInfo,
+      showLegend: true,
+      ...(labelingInfo ? { hasLabels: true } : {})
+    };
+
+    return {
+      id: `fieldwork_${Date.now()}`,
+      title: baseTitle,
+      layerType: "ArcGISFeatureLayer",
+      visibility: true, opacity: 1,
+      showLegend: true,
+      popupInfo,
+      featureCollection: {
+        showLegend: true,
+        layers: [{
+          layerDefinition: layerDef,
+          // Utilise les entités validées (lignes sans géométrie déjà
+          // supprimées), pas fcLayer.featureSet qui les contient encore.
+          featureSet: {
+            ...fcLayer.featureSet,
+            features: features
+          },
+          popupInfo,
+          showLegend: true
+        }]
+      }
+    };
+  }
+
+  function computeExtent(features) {
+    const xs = features.map(f => f.geometry.x);
+    const ys = features.map(f => f.geometry.y);
+    const minX = Math.min(...xs), maxX = Math.max(...xs);
+    const minY = Math.min(...ys), maxY = Math.max(...ys);
+    const padX = Math.max((maxX - minX) * 0.2, 100);
+    const padY = Math.max((maxY - minY) * 0.2, 100);
+    return {
+      xmin: minX - padX, ymin: minY - padY,
+      xmax: maxX + padX, ymax: maxY + padY,
+      spatialReference: { wkid: 102100, latestWkid: 3857 }
+    };
+  }
+
+  async function buildWebMapJson(operationalLayer, extent) {
+    const baseMap = await getNatGeoBasemap();
+    return {
+      operationalLayers: [operationalLayer],
+      baseMap: baseMap,
+      spatialReference: { wkid: 102100, latestWkid: 3857 },
+      initialState: { viewpoint: { targetGeometry: extent } },
+      timeZone: "system",
+      version: "2.33",
+      authoringApp: "AtlasFieldworkPOC-Canvas-SignIn-FR",
+      authoringAppVersion: "0.50-signin-poc-fr"
+    };
+  }
+
+  // Construit le JSON complet du web map pour les choix de style/champs ACTUELS.
+  async function buildCurrentWebMapJson(title) {
+    const opLayer = buildOperationalLayer(
+      state.fcLayer, state.fields, state.features, state.numeric,
+      state.style, state.fieldChoices, title
+    );
+    const extent = computeExtent(state.features);
+    return buildWebMapJson(opLayer, extent);
+  }
+
+  // ----------------------------------------------------------------------
+  // Aperçu de carte en direct — ArcGIS Maps SDK for JavaScript.
+  // L'aperçu hydrate le MÊME JSON de rendu / étiquettes / popup que celui
+  // qu'on publie, sur le MÊME fond NatGeo — donc ce que voit l'élève ici est
+  // la carte publiée, pas un sosie.
+  // ----------------------------------------------------------------------
+  let _esriMods = null;
+  function getEsri() {
+    if (_esriMods) return Promise.resolve(_esriMods);
+    return new Promise((resolve, reject) => {
+      if (!window.require) { reject(new Error("ArcGIS Maps SDK ne s'est pas chargé")); return; }
+      window.require([
+        "esri/Map", "esri/views/MapView", "esri/Basemap",
+        "esri/layers/FeatureLayer", "esri/layers/support/Field",
+        "esri/layers/support/LabelClass",
+        "esri/renderers/support/jsonUtils",
+        "esri/geometry/Extent"
+      ], function (EsriMap, MapView, Basemap, FeatureLayer, Field, LabelClass, rendererJsonUtils, Extent) {
+        _esriMods = { EsriMap, MapView, Basemap, FeatureLayer, Field, LabelClass, rendererJsonUtils, Extent };
+        resolve(_esriMods);
+      }, reject);
+    });
+  }
+
+  let previewViewPromise = null;
+  let previewTimer = null;
+
+  // Crée la MapView de fond exactement une fois (single-flight : sûr à
+  // appeler depuis le chargement de page ET depuis renderPreview sans course).
+  function ensurePreviewView() {
+    if (!previewViewPromise) {
+      previewViewPromise = (async () => {
+        const m = await getEsri();
+        const basemap = new m.Basemap({ portalItem: { id: NATGEO_BASEMAP_ITEM_ID } });
+        const view = new m.MapView({
+          container: "mapPreview",
+          map: new m.EsriMap({ basemap }),
+          // Le zoom 3 remplit une fenêtre large typique de carte — pas de
+          // marges blanches autour de la projection à l'ouverture.
+          center: [-20, 30],
+          zoom: 3,
+          constraints: { snapToZoom: false }
+        });
+        log("map: MapView prête (élément de fond NatGeo " + NATGEO_BASEMAP_ITEM_ID + ")", "ok");
+        return view;
+      })();
+    }
+    return previewViewPromise;
+  }
+
+  function schedulePreviewUpdate() {
+    if (previewTimer) clearTimeout(previewTimer);
+    previewTimer = setTimeout(() => { previewTimer = null; renderPreview(); }, 250);
+  }
+
+  async function renderPreview() {
+    if (!state.features.length) return;
+    const note = document.getElementById("mapPreviewNote");
+    try {
+      const m = await getEsri();
+      const view = await ensurePreviewView();
+      const extent = m.Extent.fromJSON(computeExtent(state.features));
+
+      view.map.removeAll();
+      view.map.add(buildPreviewLayer(m));
+      view.goTo(extent).catch(() => {});
+      if (note) note.textContent = "Aperçu en direct — " + state.style.name +
+        " sur le fond National Geographic Style, la même carte qu'affichera Atlas.";
+    } catch (err) {
+      log("aperçu échoué : " + err.message, "err");
+      if (note) note.textContent = "Aperçu indisponible (" + err.message + ") — tu peux quand même envoyer la carte.";
+    }
+  }
+
+  function buildPreviewLayer(m) {
+    // Construit le JSON de rendu publié, puis l'hydrate en objets SDK.
+    // (Pour les diagrammes circulaires, calcule aussi _pieTotal sur chaque entité.)
+    const rendererJson = buildRenderer(state.style, state.fieldChoices, state.features, state.numeric);
+    const labelJsonArr = buildLabelingInfo(state.fieldChoices.label);
+
+    const sr = (state.fcLayer.featureSet && state.fcLayer.featureSet.spatialReference) || { wkid: 102100 };
+    const source = state.features.map(f => ({
+      geometry: { type: "point", x: f.geometry.x, y: f.geometry.y, spatialReference: sr },
+      attributes: f.attributes
+    }));
+
+    // Réutilise le schéma détecté par AGOL (+ _pieTotal quand les diagrammes sont actifs)
+    let fieldJsons = (state.fields || []).slice();
+    if (state.style.id === "pie_chart" && !fieldJsons.some(f => f.name === "_pieTotal")) {
+      fieldJsons = fieldJsons.concat([{ name: "_pieTotal", type: "esriFieldTypeDouble", alias: "_pieTotal" }]);
+    }
+    const oidField = fieldJsons.find(f => f.type === "esriFieldTypeOID" || OID_NAMES.has(f.name));
+    const fields = fieldJsons.map(f => m.Field.fromJSON(f));
+
+    let renderer = null;
+    try {
+      renderer = m.rendererJsonUtils.fromJSON(rendererJson);
+    } catch (e) {
+      log("aperçu : renderer fromJSON échoué (" + e.message + ") — symbole par défaut utilisé", "err");
+    }
+
+    const popupFieldInfos = state.fields
+      .filter(f => !OID_NAMES.has(f.name) && !COORD_NAMES.has(f.name.toLowerCase()) && f.name !== "_pieTotal")
+      .map(f => ({ fieldName: f.name, label: f.name.replace(/_/g, " ") }));
+
+    const layer = new m.FeatureLayer({
+      source,
+      fields,
+      objectIdField: oidField ? oidField.name : "ObjectId",
+      geometryType: "point",
+      spatialReference: sr,
+      popupTemplate: {
+        title: buildPopupTitle(state.style, state.fieldChoices),
+        content: [{ type: "fields", fieldInfos: popupFieldInfos }]
+      }
+    });
+    if (renderer) layer.renderer = renderer;
+
+    if (labelJsonArr) {
+      try {
+        layer.labelingInfo = labelJsonArr.map(l => m.LabelClass.fromJSON(l));
+        layer.labelsVisible = true;
+      } catch (e) {
+        log("aperçu : labels fromJSON échoué — " + e.message, "err");
+      }
+    }
+    return layer;
+  }
+
+  // ----------------------------------------------------------------------
+  // Connexion + enregistrement — identité ArcGIS Online standard.
+  //
+  // Flux : generateToken (nom d'utilisateur/mot de passe -> jeton temporaire),
+  // puis addItem dans le PROPRE contenu de l'UTILISATEUR comme élément Web Map
+  // privé. Quand il se connecte à Atlas avec le même compte, la carte apparaît
+  // dans Mes cartes.
+  //
+  // Note POC : nom d'utilisateur/mot de passe via generateToken garde une page
+  // statique unique sans enregistrement d'application. Une version de
+  // production devrait passer à OAuth 2.0 PKCE avec un client id enregistré,
+  // pour que la page ne voie jamais le mot de passe.
+  // ----------------------------------------------------------------------
+  const AUTH_STORAGE_KEY = "fieldwork_agol_session";
+  let auth = { token: null, username: null, expires: 0 };
+
+  function loadStoredSession() {
+    try {
+      const raw = sessionStorage.getItem(AUTH_STORAGE_KEY);
+      if (!raw) return;
+      const s = JSON.parse(raw);
+      if (s && s.token && s.expires && s.expires > Date.now() + 60000) {
+        auth = s;
+        log("auth: session restaurée pour " + auth.username + " (cet onglet uniquement)", "ok");
+      }
+    } catch (e) { /* ignore le stockage corrompu */ }
+  }
+
+  function storeSession() {
+    try { sessionStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify(auth)); } catch (e) {}
+  }
+
+  function sessionIsValid() {
+    return !!(auth.token && auth.expires && auth.expires > Date.now() + 60000);
+  }
+
+  async function generateToken(username, password) {
+    const body = new URLSearchParams({
+      f: "json",
+      username: username,
+      password: password,
+      referer: window.location.origin,
+      expiration: "60"
+    });
+    const r = await fetch(PORTAL + "/generateToken", { method: "POST", body });
+    if (!r.ok) throw new Error("La demande de connexion a échoué (HTTP " + r.status + ")");
+    const data = await r.json();
+    if (data.error) throw new Error(data.error.message || "Connexion échouée — vérifie ton nom d'utilisateur et ton mot de passe.");
+    if (!data.token) throw new Error("La connexion n'a pas renvoyé de jeton.");
+
+    // Résout le nom d'utilisateur exact depuis le portail (la casse compte
+    // dans les URL de contenu, et les utilisateurs d'organisation peuvent se
+    // connecter avec un alias d'e-mail).
+    const selfR = await fetch(PORTAL + "/community/self?f=json&token=" + encodeURIComponent(data.token));
+    const self = await selfR.json();
+    if (self.error || !self.username) throw new Error("Connecté, mais impossible de lire les détails de ton compte.");
+
+    return { token: data.token, username: self.username, expires: data.expires };
+  }
+
+  // Convertit une étendue Web Mercator en tableau WGS84 « xmin,ymin,xmax,ymax » —
+  // la propriété `extent` au niveau de l'élément qu'attend addItem est géographique.
+  function mercatorExtentToGeographic(ext) {
+    const R = 20037508.342788905;
+    const toLon = (x) => (x / R) * 180;
+    const toLat = (y) => (Math.atan(Math.exp((y / R) * Math.PI)) * 360 / Math.PI) - 90;
+    const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+    return [
+      clamp(toLon(ext.xmin), -180, 180), clamp(toLat(ext.ymin), -90, 90),
+      clamp(toLon(ext.xmax), -180, 180), clamp(toLat(ext.ymax), -90, 90)
+    ].map(v => Math.round(v * 1e5) / 1e5);
+  }
+
+  async function addWebMapItem(title, snippet, tags, webMapJson) {
+    const extentGeo = mercatorExtentToGeographic(webMapJson.initialState.viewpoint.targetGeometry);
+    const body = new URLSearchParams({
+      f: "json",
+      token: auth.token,
+      title: title,
+      snippet: snippet,
+      tags: tags,
+      type: "Web Map",
+      text: JSON.stringify(webMapJson),
+      extent: extentGeo.join(",")
+    });
+    const url = PORTAL + "/content/users/" + encodeURIComponent(auth.username) + "/addItem";
+    log("addItem: POST en tant que " + auth.username + " (" + body.toString().length + " octets)", "ok");
+    const r = await fetch(url, { method: "POST", body });
+    if (!r.ok) throw new Error("L'enregistrement de la carte a échoué (HTTP " + r.status + ")");
+    const data = await r.json();
+    if (data.error) throw new Error("L'enregistrement de la carte a échoué : " + (data.error.message || JSON.stringify(data.error)));
+    if (!data.success || !data.id) throw new Error("ArcGIS Online n'a pas renvoyé d'identifiant d'élément pour la nouvelle carte.");
+    log("addItem: élément " + data.id + " créé dans le contenu de " + auth.username, "ok");
+    return data.id;
+  }
+
+  // ----------------------------------------------------------------------
+  // Fenêtre de connexion
+  // ----------------------------------------------------------------------
+  function openSignin() {
+    const base = state.displayName
+      ? state.displayName.replace(/\.csv$/i, "").replace(/_/g, " ")
+      : "Carte de terrain";
+    document.getElementById("signinMapName").value = base;
+    document.getElementById("signinError").classList.add("hidden");
+
+    const noteEl = document.getElementById("signinSessionNote");
+    if (sessionIsValid()) {
+      noteEl.textContent = "Connecté en tant que " + auth.username + " — laisse le mot de passe vide pour réutiliser cette session.";
+      noteEl.classList.remove("hidden");
+      document.getElementById("signinUser").value = auth.username;
+    } else {
+      noteEl.classList.add("hidden");
+    }
+    document.getElementById("signinModal").classList.remove("hidden");
+    document.getElementById(sessionIsValid() ? "signinMapName" : "signinUser").focus();
+  }
+
+  function closeSignin() {
+    document.getElementById("signinModal").classList.add("hidden");
+  }
+
+  function showSigninError(msg) {
+    const el = document.getElementById("signinError");
+    el.textContent = msg;
+    el.classList.remove("hidden");
+  }
+
+  async function submitSignin() {
+    const username = document.getElementById("signinUser").value.trim();
+    const password = document.getElementById("signinPass").value;
+    const remember = document.getElementById("signinRemember").checked;
+    const title = document.getElementById("signinMapName").value.trim() || "Carte de terrain";
+    const btn = document.getElementById("signinSubmit");
+
+    // Réutilise la session en cache uniquement quand le nom d'utilisateur correspond.
+    const reuseSession = sessionIsValid() && password === "" &&
+      (username === "" || username.toLowerCase() === String(auth.username).toLowerCase());
+
+    if (!reuseSession && (!username || !password)) {
+      showSigninError("Saisis ton nom d'utilisateur et ton mot de passe ArcGIS Online.");
+      return;
+    }
+
+    btn.disabled = true;
+    btn.textContent = "Connexion…";
+    let signedIn = false;
+    try {
+      if (!reuseSession) {
+        auth = await generateToken(username, password);
+        log("auth: connecté en tant que " + auth.username, "ok");
+        if (remember) storeSession();
+      }
+      signedIn = true;
+    } catch (err) {
+      log("auth échouée : " + err.message, "err");
+      showSigninError(err.message);
+    } finally {
+      document.getElementById("signinPass").value = "";   // ne jamais conserver le mot de passe
+      btn.disabled = false;
+      btn.textContent = "Enregistrer dans mon compte";
+    }
+
+    if (signedIn) {
+      closeSignin();
+      publishToOwnAccount(title);   // a sa propre gestion d'erreur via showError()
+    }
+  }
+
+  // ----------------------------------------------------------------------
+  // Publication — dans le propre contenu de l'utilisateur connecté
+  // ----------------------------------------------------------------------
+  async function publishToOwnAccount(title) {
+    showStage("publishing");
+    const progressList = document.getElementById("progressList");
+    progressList.innerHTML = `
+      <div class="progress-step-done">Connecté en tant que ${escapeHtml(auth.username)}</div>
+      <div class="progress"><div class="spinner"></div><div class="progress-text">Construction de ta carte…</div></div>
+    `;
+
+    try {
+      const webMapJson = await buildCurrentWebMapJson(title);
+
+      progressList.innerHTML = `
+        <div class="progress-step-done">Connecté en tant que ${escapeHtml(auth.username)}</div>
+        <div class="progress-step-done">Carte construite</div>
+        <div class="progress"><div class="spinner"></div><div class="progress-text">Enregistrement dans ton contenu ArcGIS Online…</div></div>
+      `;
+
+      const itemId = await addWebMapItem(
+        title,
+        `Données de terrain : ${state.features.length} points (${state.style.id})`,
+        `atlas, terrain, ${state.style.id}, signin-poc`,
+        webMapJson
+      );
+
+      showResult(itemId, title, state.features.length);
+    } catch (err) {
+      showError(err.message);
+    }
+  }
+
+  // Renvoie le sous-ensemble d'entités ayant une géométrie ponctuelle valide.
+  // Lève une exception si trop peu d'entités exploitables restent. Protège
+  // chaque étape en aval (computeExtent, rendus) des entités qu'AGOL n'a pas
+  // pu géolocaliser.
+  function validateFeatures(features) {
+    if (features.length < 2) {
+      throw new Error("Ton fichier a besoin d'au moins 2 lignes de données avec des coordonnées.");
+    }
+    const withGeom = features.filter(f => f.geometry && typeof f.geometry.x === "number" && typeof f.geometry.y === "number");
+    if (withGeom.length < 2) {
+      throw new Error("Ton fichier a besoin d'au moins 2 lignes avec des coordonnées valides. Vérifie que ton CSV a des colonnes latitude/longitude avec des valeurs numériques.");
+    }
+    if (withGeom.length < features.length * 0.5) {
+      throw new Error("La plupart des lignes n'ont pas de coordonnées valides. Vérifie que ton CSV a des colonnes nommées latitude/longitude (ou lat/lon) avec des valeurs numériques.");
+    }
+    return withGeom;
+  }
+
+  async function countCSVRows(csvBlob) {
+    const text = await csvBlob.text();
+    const lines = text.replace(/\s+$/, "").split(/\r?\n/);
+    return Math.max(0, lines.length - 1);
+  }
+
+  async function truncateCSVBlob(csvBlob, maxRows) {
+    const text = await csvBlob.text();
+    const lines = text.replace(/\s+$/, "").split(/\r?\n/);
+    const header = lines[0];
+    const dataRows = lines.slice(1, 1 + maxRows);
+    const truncated = [header, ...dataRows].join("\n");
+    return new Blob([truncated], { type: "text/csv" });
+  }
+
+  function showTooLargePanel(rowCount) {
+    showStage("toolarge");
+    document.getElementById("toolargeSubtitle").textContent =
+      `Ton fichier a ${rowCount} lignes. L'import de données de terrain prend en charge jusqu'à ${MAX_ROWS} lignes par carte.`;
+  }
+
+  let pendingOversizedBlob = null;
+  let pendingDisplayName = null;
+
+  async function continueAfterTruncate() {
+    if (!pendingOversizedBlob) return;
+    const trimmedBlob = await truncateCSVBlob(pendingOversizedBlob, MAX_ROWS);
+    const name = pendingDisplayName;
+    pendingOversizedBlob = null;
+    pendingDisplayName = null;
+    loadAndAnalyze(trimmedBlob, name);
+  }
+
+  async function loadAndAnalyze(csvBlob, displayName) {
+    state.csvBlob = csvBlob;
+    state.displayName = displayName;
+
+    try {
+      const rowCount = await countCSVRows(csvBlob);
+      if (rowCount > MAX_ROWS) {
+        pendingOversizedBlob = csvBlob;
+        pendingDisplayName = displayName;
+        showTooLargePanel(rowCount);
+        return;
+      }
+    } catch (err) {
+      console.warn("Comptage préliminaire des lignes échoué :", err);
+    }
+
+    showStage("publishing");
+    const progressList = document.getElementById("progressList");
+    progressList.innerHTML = `<div class="progress"><div class="spinner"></div><div class="progress-text">Lecture de ton fichier…</div></div>`;
+
+    try {
+      const publishParams = await analyzeCSV(csvBlob);
+      progressList.innerHTML += `<div class="progress-step-done">Ton fichier a été lu</div>`;
+      progressList.innerHTML += `<div class="progress"><div class="spinner"></div><div class="progress-text">Détection des colonnes et des coordonnées…</div></div>`;
+
+      const fcLayer = await generateFeatures(csvBlob, publishParams);
+      state.fcLayer = fcLayer;
+      const allFeatures = fcLayer.featureSet.features;
+      state.fields = fcLayer.layerDefinition.fields;
+      // validateFeatures ne renvoie que les entités à géométrie valide — on
+      // jette le reste pour que computeExtent et les rendus ne voient jamais
+      // une entité sans géométrie.
+      state.features = validateFeatures(allFeatures);
+      const droppedNoGeom = allFeatures.length - state.features.length;
+      if (droppedNoGeom > 0) {
+        log(`generate: ${droppedNoGeom} entité(s) sans géométrie supprimée(s)`, "err");
+      }
+
+      const { numeric, categorical } = classifyColumns(state.fields, state.features);
+      state.numeric = numeric;
+      state.categorical = categorical;
+      state.style = pickAutoStyle(numeric, categorical);
+      state.fieldChoices = pickAutoFields(state.style, numeric, categorical);
+
+      await new Promise(r => setTimeout(r, 400));
+      renderConfigurePanel();
+    } catch (err) {
+      showError(err.message);
+    }
+  }
+
+  function renderConfigurePanel() {
+    showStage("configure");
+    document.getElementById("configureSubtitle").textContent =
+      `${state.features.length} points trouvés · ${state.numeric.length} colonnes numériques, ${state.categorical.length} catégorielles.`;
+    renderStyleOptions();
+    renderFieldsPanel();
+    renderSymbolPanel();
+    updateConfigSummary();   // planifie aussi le rendu de l'aperçu en direct
+  }
+
+  // ----------------------------------------------------------------------
+  // Contrôles de symbole ponctuel — forme, couleur, taille.
+  // Les nuanciers de couleur ne s'affichent que pour les styles où tous les
+  // points partagent une couleur (Lieux, Par taille) ; les couleurs de
+  // catégorie/dégradé/diagramme sont pilotées par les données.
+  // La forme s'applique partout sauf aux diagrammes circulaires.
+  // ----------------------------------------------------------------------
+  const SHAPES = [
+    { id: "esriSMSCircle",   glyph: "●", name: "Cercle" },
+    { id: "esriSMSSquare",   glyph: "■", name: "Carré" },
+    { id: "esriSMSDiamond",  glyph: "◆", name: "Losange" },
+    { id: "esriSMSTriangle", glyph: "▲", name: "Triangle" },
+  ];
+
+  function renderSymbolPanel() {
+    const c = state.symbolChoices;
+    const isPie = state.style.id === "pie_chart";
+    const singleColor = state.style.id === "simple" || state.style.id === "graduated";
+    // Un dégradé s'applique dès qu'un NOMBRE pilote la couleur : le style Par
+    // couleur et taille, ou Par type / Par type et taille avec une colonne de
+    // couleur numérique choisie.
+    const rampActive = !isPie && state.style.fields.includes("color") &&
+      !!state.fieldChoices.color && state.numeric.includes(state.fieldChoices.color);
+
+    document.getElementById("shapeRow").classList.toggle("hidden", isPie);
+    document.getElementById("colorRow").classList.toggle("hidden", isPie || !singleColor);
+    document.getElementById("rampRow").classList.toggle("hidden", !rampActive);
+
+    const rampWrap = document.getElementById("rampOptions");
+    rampWrap.innerHTML = "";
+    if (rampActive) {
+      for (const ramp of COLOR_RAMPS) {
+        const b = document.createElement("button");
+        b.type = "button";
+        b.className = "ramp-btn" + (c.ramp === ramp.id ? " selected" : "");
+        b.title = ramp.name;
+        b.style.background = "linear-gradient(90deg, " +
+          ramp.colors.map(col => "rgb(" + col[0] + "," + col[1] + "," + col[2] + ")").join(", ") + ")";
+        b.addEventListener("click", () => {
+          c.ramp = ramp.id;
+          renderSymbolPanel();
+          updateConfigSummary();
+        });
+        rampWrap.appendChild(b);
+      }
+    }
+
+    const shapeWrap = document.getElementById("shapeOptions");
+    shapeWrap.innerHTML = "";
+    for (const s of SHAPES) {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.className = "shape-btn" + (c.shape === s.id ? " selected" : "");
+      b.title = s.name;
+      b.textContent = s.glyph;
+      b.addEventListener("click", () => {
+        c.shape = s.id;
+        renderSymbolPanel();
+        updateConfigSummary();
+      });
+      shapeWrap.appendChild(b);
+    }
+
+    const swWrap = document.getElementById("colorSwatches");
+    swWrap.innerHTML = "";
+    for (const col of PALETTE) {
+      const b = document.createElement("button");
+      b.type = "button";
+      const sel = col[0] === c.color[0] && col[1] === c.color[1] && col[2] === c.color[2];
+      b.className = "swatch-btn" + (sel ? " selected" : "");
+      b.title = "rgb(" + col.slice(0, 3).join(", ") + ")";
+      b.style.background = "rgb(" + col[0] + "," + col[1] + "," + col[2] + ")";
+      b.addEventListener("click", () => {
+        c.color = col.slice(0, 3);
+        renderSymbolPanel();
+        updateConfigSummary();
+      });
+      swWrap.appendChild(b);
+    }
+
+    document.getElementById("sizeSlider").value = c.size;
+    document.getElementById("sizeValue").textContent = c.size + " px";
+  }
+
+  // Libellé court pour la tuile compacte (le nom complet va dans la description).
+  // « Cartographier par type » -> « Par type » ; « Cartographier les lieux » -> « Les lieux »
+  function shortStyleLabel(name) {
+    return name.replace(/^Cartographier\s+/i, "").replace(/^./, c => c.toUpperCase());
+  }
+
+  function renderStyleOptions() {
+    const container = document.getElementById("styleOptions");
+    container.innerHTML = "";
+    for (const style of STYLES) {
+      const available = isStyleAvailable(style, state.numeric, state.categorical);
+      const div = document.createElement("div");
+      div.className = "style-option" + (style.id === state.style.id ? " selected" : "") + (available ? "" : " disabled");
+      div.innerHTML = `
+        <span class="style-option-icon">${style.icon}</span>
+        <span class="style-option-name">${shortStyleLabel(style.name)}</span>
+      `;
+      if (available) {
+        div.addEventListener("click", () => {
+          state.style = style;
+          state.fieldChoices = pickAutoFields(style, state.numeric, state.categorical);
+          renderStyleOptions();
+          renderFieldsPanel();
+          renderSymbolPanel();
+          updateConfigSummary();
+        });
+      }
+      container.appendChild(div);
+    }
+    // Description sous la rangée — pour le style sélectionné uniquement.
+    const desc = document.getElementById("styleDescription");
+    if (desc && state.style) {
+      desc.textContent = `${state.style.name} — ${state.style.hint}`;
+    }
+  }
+
+  function renderFieldsPanel() {
+    const container = document.getElementById("fieldsContainer");
+    container.innerHTML = "";
+
+    if (!state.style.fields.length) {
+      document.getElementById("fieldsSection").classList.add("hidden");
+      return;
+    }
+    document.getElementById("fieldsSection").classList.remove("hidden");
+
+    for (const fieldKey of state.style.fields) {
+      const fieldDef = FIELD_DEFS[fieldKey];
+      if (!fieldDef) continue;
+
+      // Quelles colonnes peuvent alimenter ce champ ?
+      //  source « numeric »     -> colonnes numériques uniquement
+      //  source « categorical » -> colonnes catégorielles uniquement
+      //  source « color »       -> LES DEUX : catégorielle (valeurs uniques) et numérique (couleur graduée)
+      //  source « label »       -> LES DEUX : toute colonne peut servir d'étiquette texte
+      // Exception : le style Par couleur et taille cartographie deux NOMBRES,
+      // donc son champ couleur est numérique uniquement.
+      let effectiveSource = fieldDef.source;
+      if (state.style.id === "numeric_color_size" && fieldKey === "color") effectiveSource = "numeric";
+
+      let sourceList, optionsHtml, emptyHint;
+      if (effectiveSource === "numeric") {
+        sourceList = state.numeric;
+        emptyHint = "aucune colonne numérique dans tes données";
+        optionsHtml = sourceList.map(o => `<option value="${o}">${o.replace(/_/g, " ")}</option>`).join("");
+      } else if (effectiveSource === "categorical") {
+        sourceList = state.categorical;
+        emptyHint = "aucune colonne de texte dans tes données";
+        optionsHtml = sourceList.map(o => `<option value="${o}">${o.replace(/_/g, " ")}</option>`).join("");
+      } else if (effectiveSource === "label") {
+        // les deux — toute colonne peut être une étiquette ; pas de mention « échelle de couleur » ici
+        sourceList = state.categorical.concat(state.numeric);
+        emptyHint = "aucune colonne disponible pour étiqueter";
+        const catOpts = state.categorical.map(o => `<option value="${o}">${o.replace(/_/g, " ")}</option>`).join("");
+        const numOpts = state.numeric.map(o => `<option value="${o}">${o.replace(/_/g, " ")} (nombre)</option>`).join("");
+        optionsHtml =
+          (state.categorical.length ? `<optgroup label="Colonnes de texte">${catOpts}</optgroup>` : "") +
+          (state.numeric.length ? `<optgroup label="Colonnes de nombres">${numOpts}</optgroup>` : "");
+      } else { // « color » — les deux, affichées en deux groupes étiquetés
+        sourceList = state.categorical.concat(state.numeric);
+        emptyHint = "aucune colonne disponible pour colorer";
+        const catOpts = state.categorical.map(o => `<option value="${o}">${o.replace(/_/g, " ")}</option>`).join("");
+        const numOpts = state.numeric.map(o => `<option value="${o}">${o.replace(/_/g, " ")} (nombre)</option>`).join("");
+        optionsHtml =
+          (state.categorical.length ? `<optgroup label="Par catégorie">${catOpts}</optgroup>` : "") +
+          (state.numeric.length ? `<optgroup label="Par nombre (échelle de couleur)">${numOpts}</optgroup>` : "");
+      }
+
+      const row = document.createElement("div");
+      row.className = "config-row";
+
+      if (sourceList.length === 0) {
+        row.innerHTML = `
+          <div class="config-label"><span class="config-icon">${fieldDef.icon}</span>${fieldDef.label}</div>
+          <div style="flex: 1; color: #888; font-size: 13px; font-style: italic; padding: 8px 0;">${emptyHint}</div>
+        `;
+        container.appendChild(row);
+        state.fieldChoices[fieldKey] = null;
+        continue;
+      }
+
+      row.innerHTML = `
+        <div class="config-label"><span class="config-icon">${fieldDef.icon}</span>${fieldDef.label}</div>
+        <select class="config-select" data-field="${fieldKey}">
+          <option value="${NONE_VALUE}">— aucune —</option>
+          ${optionsHtml}
+        </select>
+      `;
+      const select = row.querySelector("select");
+      select.value = state.fieldChoices[fieldKey] || NONE_VALUE;
+      select.addEventListener("change", () => {
+        state.fieldChoices[fieldKey] = select.value === NONE_VALUE ? null : select.value;
+        renderSymbolPanel();
+        updateConfigSummary();
+      });
+      container.appendChild(row);
+    }
+  }
+
+  function updateConfigSummary() {
+    const c = state.fieldChoices;
+    // Décrit la couleur différemment pour un nombre (échelle de couleur) vs une catégorie.
+    const colorIsNumeric = c.color && state.numeric.includes(c.color);
+    const colorPhrase = c.color
+      ? (colorIsNumeric ? `nuancé par ${c.color}` : `coloré par ${c.color}`)
+      : null;
+
+    let summary = "";
+    switch (state.style.id) {
+      case "pie_chart":
+        summary = `Chaque point affichera un diagramme circulaire de ${state.numeric.length} colonnes numériques, dimensionné par le total.`;
+        break;
+      case "numeric_color_size":
+        summary = `Chaque point nuancé par ${c.color || "—"}, dimensionné par ${c.size || "—"}.`;
+        break;
+      case "categorical_size":
+        summary = `Chaque point ${colorPhrase || "coloré par —"}, dimensionné par ${c.size || "—"}.`;
+        break;
+      case "categorical":
+        summary = `Chaque point ${colorPhrase || "coloré par —"}.`;
+        break;
+      case "graduated":
+        summary = `Chaque point dimensionné par ${c.size || "—"}.`;
+        break;
+      case "simple":
+        summary = `Chaque point affiché comme un simple marqueur.`;
+        break;
+    }
+    if (c.label) summary += ` Les étiquettes affichent ${c.label}.`;
+    document.getElementById("configSummary").textContent = summary;
+
+    // Chaque changement de configuration re-rend l'aperçu en direct (anti-rebond).
+    schedulePreviewUpdate();
+  }
+
+  function showResult(itemId, title, pointCount) {
+    showStage("result");
+    document.getElementById("resultDetail").textContent =
+      `« ${title} » — ${pointCount} points, enregistrée en privé dans le contenu de ${auth.username}`;
+    document.getElementById("resultCta").href =
+      ATLAS_URL + "&" + ATLAS_WEBMAP_PARAM + "=" + itemId;
+    document.getElementById("resultItemLink").href = "https://www.arcgis.com/home/item.html?id=" + itemId;
+    document.getElementById("resultViewerLink").href = "https://www.arcgis.com/apps/mapviewer/index.html?webmap=" + itemId;
+    document.getElementById("resultMeta").textContent = "ID de l'élément : " + itemId;
+    log("showResult: élément " + itemId + " enregistré — ouvre Atlas, connecte-toi, regarde dans Mes cartes", "ok");
+  }
+
+  function showError(message) {
+    showStage("error");
+    document.getElementById("errorText").textContent = message;
+  }
+
+  function reset() {
+    closeSignin();
+    // Vide la couche de données et reglisse vers la vue mondiale derrière la carte d'import
+    if (previewViewPromise) {
+      previewViewPromise.then(v => {
+        v.map.removeAll();
+        v.goTo({ center: [-20, 30], zoom: 3 }).catch(() => {});
+      }).catch(() => {});
+    }
+    pendingOversizedBlob = null;
+    pendingDisplayName = null;
+    Object.assign(state, {
+      csvBlob: null, displayName: null, fcLayer: null,
+      features: [], fields: [], numeric: [], categorical: [],
+      style: null, fieldChoices: { color: null, size: null, label: null },
+      symbolChoices: { shape: "esriSMSCircle", color: [0, 122, 194], size: 12, ramp: "blue" },
+      isSample: false,
+    });
+    showStage("upload");
+  }
+
+  // ----------------------------------------------------------------------
+  // Câblage
+  // ----------------------------------------------------------------------
+  const dropZone = document.getElementById("dropZone");
+  const fileInput = document.getElementById("fileInput");
+
+  dropZone.addEventListener("click", () => fileInput.click());
+
+  fileInput.addEventListener("change", () => {
+    const file = fileInput.files[0];
+    if (file) handleIncomingFile(file, file.name);
+    fileInput.value = "";
+  });
+
+  dropZone.addEventListener("dragover", (e) => {
+    e.preventDefault();
+    dropZone.classList.add("dragover");
+  });
+  dropZone.addEventListener("dragleave", () => dropZone.classList.remove("dragover"));
+  dropZone.addEventListener("drop", (e) => {
+    e.preventDefault();
+    dropZone.classList.remove("dragover");
+    const file = e.dataTransfer.files[0];
+    if (!file) return;
+    if (!file.name.toLowerCase().endsWith(".csv")) {
+      showError("Cet outil n'accepte que les fichiers CSV. Enregistre d'abord ton tableur en CSV.");
+      return;
+    }
+    handleIncomingFile(file, file.name);
+  });
+
+  document.getElementById("sampleBtn").addEventListener("click", () => {
+    state.isSample = true;
+    const blob = new Blob([SAMPLE_CSV], { type: "text/csv" });
+    handleIncomingFile(blob, "Inventaire arbres exemple.csv");
+  });
+
+  document.getElementById("publishBtn").addEventListener("click", openSignin);
+
+  document.getElementById("signinCancel").addEventListener("click", closeSignin);
+  document.getElementById("signinSubmit").addEventListener("click", submitSignin);
+  document.getElementById("signinPass").addEventListener("keydown", (e) => {
+    if (e.key === "Enter") submitSignin();
+  });
+  document.getElementById("signinMapName").addEventListener("keydown", (e) => {
+    if (e.key === "Enter") submitSignin();
+  });
+
+  document.getElementById("sizeSlider").addEventListener("input", () => {
+    state.symbolChoices.size = parseInt(document.getElementById("sizeSlider").value, 10);
+    document.getElementById("sizeValue").textContent = state.symbolChoices.size + " px";
+    schedulePreviewUpdate();
+  });
+
+  document.getElementById("restartBtn").addEventListener("click", reset);
+  document.getElementById("anotherBtn").addEventListener("click", reset);
+  document.getElementById("errorRestartBtn").addEventListener("click", reset);
+  document.getElementById("truncateBtn").addEventListener("click", continueAfterTruncate);
+  document.getElementById("toolargeRestartBtn").addEventListener("click", reset);
+
+  loadStoredSession();
+  // Démarre la carte plein écran immédiatement — la carte d'import flotte
+  // au-dessus, donc la première chose qu'on voit est une carte qui attend des données.
+  ensurePreviewView().catch(err => log("init carte échouée : " + err.message, "err"));
+  log("prêt. version démo connexion (FR) — les cartes sont enregistrées dans le compte ArcGIS Online de l'utilisateur connecté (Mes cartes dans Atlas).");
+</script>
+
+</body>
+</html>
